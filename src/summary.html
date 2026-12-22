@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
+<title>Kettani Flow · Meeting notes</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root {
+    --bg: #131315;
+    --raised: #1b1b1e;
+    --line: rgba(255, 255, 255, 0.08);
+    --text: #ececef;
+    --muted: #8d8d96;
+    --you: #2a3a55;
+    --you-text: #dfe8f7;
+    --focus: #8fb4ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body {
+    font: 13.5px/1.55 var(--font-ui);
+    color: var(--text);
+    padding: 10px;
+  }
+  .panel {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    animation: enter 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes enter { from { transform: translateX(24px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .panel { animation: none; } }
+
+  header { padding-block-start: 14px; padding-inline: 18px 14px; -webkit-app-region: drag; }
+  .top { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .brand { display: flex; align-items: center; gap: 9px; flex: 1; }
+  .brand img { width: 26px; height: 26px; display: block; }
+  .wordmark {
+    font-family: var(--font-display); font-weight: 800; font-stretch: 88%; font-size: 18px;
+    letter-spacing: -0.02em; line-height: 1;
+  }
+  .meta { color: var(--muted); font-size: 12px; }
+  h1 {
+    font-family: var(--font-display); font-size: 20px; font-weight: 700; font-stretch: 94%;
+    letter-spacing: -0.015em; line-height: 1.2; margin: 3px 0 14px; text-wrap: balance;
+  }
+  button { font: inherit; color: inherit; -webkit-app-region: no-drag; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .close {
+    width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--muted); font-size: 18px; line-height: 1; margin-block-start: -4px; margin-inline-end: -4px;
+  }
+  .close:hover { background: var(--raised); color: var(--text); }
+
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .btn {
+    border: 1px solid var(--line); background: var(--raised); border-radius: 8px;
+    padding: 5px 11px; font-size: 12.5px; min-width: 0;
+  }
+  .btn:hover { border-color: rgba(255, 255, 255, 0.18); }
+  .btn.done { color: #9fe0b0; }
+
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-inline: -18px -14px; padding-inline: 18px 14px; }
+  .tab {
+    border: 0; background: none; color: var(--muted); padding: 8px 10px 9px; font-size: 13px;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+
+  main { flex: 1; overflow-y: auto; padding: 14px 18px 22px; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+  [hidden] { display: none !important; }
+
+  /* notes */
+  section { margin-bottom: 18px; }
+  .sec-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  h2 { font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 0; flex: 1; }
+  /* Spacing letters apart breaks up Arabic script. */
+  h2:dir(rtl) { letter-spacing: 0; text-transform: none; font-size: 12.5px; }
+  :lang(ar) body { font-size: 14.5px; }
+  .mini {
+    border: 0; background: none; color: var(--muted); font-size: 12px; padding: 2px 6px; border-radius: 6px; opacity: 0;
+  }
+  section:hover .mini, .mini:focus-visible, .mini.done { opacity: 1; }
+  .mini:hover { background: var(--raised); color: var(--text); }
+  .mini.done { color: #9fe0b0; }
+  h3 { font-size: 13px; font-weight: 600; margin: 10px 0 2px; }
+  p { margin: 4px 0; }
+  ul { margin: 2px 0; padding-inline-start: 18px; }
+  li { margin: 3px 0; }
+  li.task { list-style: none; position: relative; }
+  li.task::before {
+    content: ""; position: absolute; inset-inline-start: -18px; top: 4px;
+    width: 11px; height: 11px; border: 1.5px solid var(--muted); border-radius: 3px;
+  }
+  li.task.checked::before { background: var(--muted); }
+  li.indent { margin-inline-start: 16px; }
+  code { font: 12px Consolas, monospace; background: var(--raised); padding: 1px 4px; border-radius: 4px; }
+  strong { font-weight: 600; }
+
+  /* conversation */
+  .people { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 16px; font-size: 12px; color: var(--muted); }
+  .person { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .turn { display: flex; gap: 10px; margin-bottom: 14px; }
+  .avatar {
+    width: 26px; height: 26px; border-radius: 50%; flex: none; display: grid; place-items: center;
+    font-size: 12px; font-weight: 600; color: #141416; margin-top: 2px;
+  }
+  .body { min-width: 0; flex: 1; }
+  .who { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; }
+  .who b { font-weight: 600; }
+  .who time { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .who .mini { margin-inline-start: auto; }
+  .turn:hover .mini { opacity: 1; }
+  .bubble {
+    background: var(--raised); border-radius: 12px; border-start-start-radius: 4px; padding: 7px 11px; margin-top: 3px;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .turn.you { flex-direction: row-reverse; }
+  .turn.you .who { flex-direction: row-reverse; }
+  .turn.you .who .mini { margin-inline-start: 0; margin-inline-end: auto; }
+  .turn.you .bubble { background: var(--you); color: var(--you-text); border-radius: 12px; border-start-end-radius: 4px; }
+  .empty { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="panel">
+  <header>
+    <div class="top">
+      <div class="brand"><img src="assets/logo-mark.svg" alt=""><span class="wordmark" dir="ltr">Kettani Flow</span></div>
+      <button class="close" id="close">×</button>
+    </div>
+    <div class="meta" id="meta"></div>
+    <h1 id="title" dir="auto"></h1>
+    <div class="actions">
+      <button class="btn" id="copyNotes"></button>
+      <button class="btn" id="copyConvo"></button>
+      <button class="btn" id="openFile"></button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tabNotes" aria-selected="true"></button>
+      <button class="tab" role="tab" id="tabConvo" aria-selected="false"></button>
+    </div>
+  </header>
+  <main id="scroll">
+    <div id="notes"></div>
+    <div id="convo" hidden></div>
+  </main>
+</div>
+<script>
+// Meeting summary panel: notes on one tab, the conversation by speaker on the other.
+// Everything here is display only; copying and opening files go through the main process.
+const $ = (id) => document.getElementById(id);
+const PALETTE = ["#f2a65a", "#5ec2b7", "#c792ea", "#e3d26f", "#ef7a85", "#7fb7ff", "#9ccc65", "#e5a3c6"];
+let rec = null;
+let L = flow.i18n();
+const tr = (k, v = {}) => (L.strings[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? "");
+// "You" and "Speaker 2" are how the notes name people; show them in the app's language.
+const who = (s) => (s === "You" ? tr("sum.you") : s.replace(/^Speaker (\d+)$/, (_, n) => tr("sum.speaker", { n })));
+
+function applyLanguage() {
+  document.documentElement.lang = L.lang;
+  document.documentElement.dir = L.dir;
+  $("close").setAttribute("aria-label", tr("sum.close"));
+  $("copyNotes").textContent = tr("sum.copyNotes");
+  $("copyConvo").textContent = tr("sum.copyConvo");
+  $("openFile").textContent = tr("sum.openFile");
+  $("tabNotes").textContent = tr("sum.notes");
+  $("tabConvo").textContent = tr("sum.convo");
+}
+
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const inline = (s) =>
+  esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])[*_]([^*_\s][^*_]*)[*_](?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
+
+function clock(ms) {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  const p = (n) => String(n).padStart(2, "0");
+  return h ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
+}
+
+// Notes markdown -> sections of safe HTML (only the few shapes the notes prompt produces).
+function sections(md) {
+  const out = [];
+  let cur = { heading: "", raw: [] };
+  for (const line of md.split(/\r?\n/)) {
+    if (/^#\s/.test(line)) continue; // the title is shown in the header
+    const h = line.match(/^##\s+(.+)/);
+    if (h) {
+      if (cur.heading || cur.raw.some((l) => l.trim())) out.push(cur);
+      cur = { heading: h[1].trim(), raw: [] };
+    } else cur.raw.push(line);
+  }
+  if (cur.heading || cur.raw.some((l) => l.trim())) out.push(cur);
+  return out;
+}
+
+function blockHtml(lines) {
+  let html = "", list = false;
+  const closeList = () => { if (list) { html += "</ul>"; list = false; } };
+  for (const line of lines) {
+    const task = line.match(/^(\s*)[-*]\s+\[( |x|X)\]\s+(.*)/);
+    const item = line.match(/^(\s*)(?:[-*]|\d+[.)])\s+(.*)/);
+    const sub = line.match(/^###\s+(.+)/);
+    if (task || item) {
+      if (!list) { html += "<ul>"; list = true; }
+      const indent = (task || item)[1].length >= 2 ? " indent" : "";
+      if (task) html += `<li class="task${task[2] !== " " ? " checked" : ""}${indent}" dir="auto">${inline(task[3])}</li>`;
+      else html += `<li class="${indent.trim()}" dir="auto">${inline(item[2])}</li>`;
+    } else if (sub) {
+      closeList();
+      html += `<h3 dir="auto">${inline(sub[1])}</h3>`;
+    } else if (line.trim() && !/^---+$/.test(line.trim())) {
+      closeList();
+      html += `<p dir="auto">${inline(line.trim())}</p>`;
+    } else closeList();
+  }
+  closeList();
+  return html;
+}
+
+function renderNotes() {
+  const box = $("notes");
+  box.innerHTML = "";
+  const secs = sections(rec.notes || "");
+  if (!secs.length) { box.innerHTML = `<p class="empty">${esc(tr("sum.noNotes"))}</p>`; return; }
+  for (const s of secs) {
+    const el = document.createElement("section");
+    const text = (s.heading ? `## ${s.heading}\n` : "") + s.raw.join("\n").trim();
+    el.innerHTML =
+      (s.heading ? `<div class="sec-head"><h2 dir="auto">${inline(s.heading)}</h2><button class="mini">${esc(tr("sum.copy"))}</button></div>` : "") +
+      blockHtml(s.raw);
+    const b = el.querySelector(".mini");
+    if (b) b.onclick = () => copy(text, b);
+    box.appendChild(el);
+  }
+}
+
+function renderConvo() {
+  const box = $("convo");
+  const turns = rec.transcript || [];
+  if (!turns.length) { box.innerHTML = `<p class="empty">${esc(tr("sum.noConvo"))}</p>`; return; }
+  // One color per person, in order of first appearance; "You" keeps the blue bubble.
+  const color = {}, words = {};
+  let i = 0;
+  for (const t of turns) {
+    if (!(t.speaker in color)) color[t.speaker] = t.speaker === "You" ? "#8fb4ff" : PALETTE[i++ % PALETTE.length];
+    words[t.speaker] = (words[t.speaker] || 0) + t.text.split(/\s+/).length;
+  }
+  const total = Object.values(words).reduce((a, b) => a + b, 0) || 1;
+  const people = Object.keys(color)
+    .sort((a, b) => words[b] - words[a])
+    .map((p) => `<span class="person"><span class="dot" style="background:${color[p]}"></span><span dir="auto">${esc(who(p))}</span> ${Math.round((words[p] / total) * 100)}%</span>`)
+    .join("");
+  box.innerHTML = `<div class="people" aria-label="${esc(tr("sum.share"))}">${people}</div>`;
+  for (const t of turns) {
+    const you = t.speaker === "You";
+    const el = document.createElement("div");
+    el.className = "turn" + (you ? " you" : "");
+    const initial = [...who(t.speaker).replace(/^\D*?(?=\d+$)/, "")][0] || "?";
+    el.innerHTML = `
+      <div class="avatar" style="background:${color[t.speaker]}" aria-hidden="true">${esc(initial.toUpperCase())}</div>
+      <div class="body">
+        <div class="who"><b style="color:${color[t.speaker]}" dir="auto">${esc(who(t.speaker))}</b><time>${clock(t.t)}</time><button class="mini">${esc(tr("sum.copy"))}</button></div>
+        <div class="bubble" dir="auto">${esc(t.text)}</div>
+      </div>`;
+    const b = el.querySelector(".mini");
+    b.onclick = () => copy(t.text, b);
+    box.appendChild(el);
+  }
+}
+
+const convoText = () => (rec.transcript || []).map((t) => `[${clock(t.t)}] ${who(t.speaker)}: ${t.text}`).join("\n\n");
+
+function copy(text, button) {
+  flow.send("summary:copy", text);
+  const label = button.textContent;
+  button.textContent = tr("sum.copied");
+  button.classList.add("done");
+  clearTimeout(button._t);
+  button._t = setTimeout(() => { button.textContent = label; button.classList.remove("done"); }, 1400);
+}
+
+function showTab(which) {
+  $("tabNotes").setAttribute("aria-selected", which === "notes");
+  $("tabConvo").setAttribute("aria-selected", which === "convo");
+  $("notes").hidden = which !== "notes";
+  $("convo").hidden = which !== "convo";
+  $("scroll").scrollTop = 0;
+}
+
+$("tabNotes").onclick = () => showTab("notes");
+$("tabConvo").onclick = () => showTab("convo");
+$("copyNotes").onclick = (e) => copy(rec.notes || "", e.currentTarget);
+$("copyConvo").onclick = (e) => copy(convoText(), e.currentTarget);
+$("openFile").onclick = () => flow.send("summary:open");
+$("close").onclick = () => flow.send("summary:close");
+document.addEventListener("keydown", (e) => e.key === "Escape" && flow.send("summary:close"));
+
+function render(r) {
+  const started = new Date(r.startedAt);
+  const locale = L.lang === "ar" ? "ar-u-nu-latn" : undefined; // Arabic words, the same digits as the clock
+  const comma = L.lang === "ar" ? "،" : ",";
+  $("meta").textContent = `${r.app} · ${started.toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" })}${comma} ${started.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })} · ${tr("sum.minutes", { n: r.minutes })}`;
+  $("title").textContent = r.title;
+  document.title = `${r.title} · Kettani Flow`;
+  $("openFile").hidden = !r.file;
+  renderNotes();
+  renderConvo();
+}
+
+flow.on("summary:data", (r) => {
+  rec = r;
+  render(r);
+  showTab("notes");
+});
+flow.on("i18n:changed", (p) => {
+  L = p;
+  applyLanguage();
+  if (rec) render(rec);
+});
+applyLanguage();
+</script>
+</body>
+</html>

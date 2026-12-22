@@ -1,0 +1,13 @@
+node_modules/
+config.json
+helper/bin/
+helper/obj/
+helper/out/
+*.TOKEN
+dist/
+
+# Local tool settings and crash dumps
+.claude/
+.impeccable/
+**/.impeccable/
+*.stackdump

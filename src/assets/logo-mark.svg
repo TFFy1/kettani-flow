@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Kettani Flow">
+  <!-- Kettani Flow mark: a K whose arms stand off the stem and open outward, like sound
+       leaving a speaker. Ink stem, ember arms, on a warm paper tile. -->
+  <rect width="64" height="64" rx="16" fill="#f3efe6"/>
+  <line x1="19" y1="16.5" x2="19" y2="47.5" stroke="#141416" stroke-width="7.5" stroke-linecap="round"/>
+  <line x1="27.5" y1="32" x2="45" y2="16.5" stroke="#ff5b2e" stroke-width="7.5" stroke-linecap="round"/>
+  <line x1="27.5" y1="32" x2="45" y2="47.5" stroke="#ff5b2e" stroke-width="7.5" stroke-linecap="round"/>
+</svg>

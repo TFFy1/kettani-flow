@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
+<title>Kettani Flow</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  /* Settings: buttons, language and the person's own API keys.
+     Opens after the launch animation and from the tray. */
+  :root {
+    --bg: #131315;
+    --raised: #1b1b1e;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --text: #ececef;
+    --muted: #8d8d96;
+    --ember: #ff5b2e;
+    --paper: #f3efe6;
+    --ink: #141416;
+    --focus: #8fb4ff;
+    --ok: #9fe0b0;
+    --bad: #ff9a8a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  /* On a short screen the window stops at the screen's height and the card scrolls. */
+  body { height: 100vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  body { padding: 12px; font: 13.5px/1.45 var(--font-ui); color: var(--text); user-select: none; }
+  :lang(ar) body { font-size: 14.5px; }
+
+  .card {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+    padding: 16px 20px 18px;
+    animation: enter 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes enter { from { opacity: 0; transform: translateY(8px) scale(0.985); } }
+
+  header { display: flex; align-items: center; gap: 8px; -webkit-app-region: drag; margin-bottom: 14px; }
+  .brand { display: flex; align-items: center; gap: 9px; flex: 1; }
+  .brand img { width: 24px; height: 24px; display: block; }
+  .wordmark { font-family: var(--font-display); font-weight: 800; font-stretch: 88%; font-size: 17px; letter-spacing: -0.02em; line-height: 1; }
+  h1 { font-family: var(--font-display); font-size: 21px; font-weight: 700; font-stretch: 94%; line-height: 1.2; margin: 0 0 14px; }
+  :lang(ar) h1 { font-size: 20px; }
+
+  button { font: inherit; color: inherit; cursor: pointer; -webkit-app-region: no-drag; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .close {
+    width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--muted); font-size: 18px; line-height: 1; margin-inline-end: -6px;
+  }
+  .close:hover { background: var(--raised); color: var(--text); }
+
+  /* The two binds */
+  .binds { border: 1px solid var(--line); border-radius: 12px; }
+  .row { display: flex; align-items: center; gap: 12px; padding-block: 12px; padding-inline: 14px 12px; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .what { flex: 1; min-width: 0; }
+  .name { font-weight: 600; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 1px; }
+  :lang(ar) .hint { font-size: 12.5px; }
+  .bind { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .controls { display: flex; align-items: center; gap: 6px; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    max-width: 250px; padding: 5px 10px; border-radius: 8px;
+    background: var(--raised); border: 1px solid var(--line-strong);
+    font-weight: 600; font-size: 12.5px; white-space: nowrap; overflow: hidden;
+  }
+  .chip-text { overflow: hidden; text-overflow: ellipsis; }
+  .chip.off { color: var(--muted); font-weight: 500; border-style: dashed; }
+  .row.listening .chip { border-color: var(--ember); color: var(--text); font-weight: 500; }
+  .dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ember); flex: none; animation: pulse 1.2s ease-in-out infinite; }
+  .row.listening .dot { display: block; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+
+  .btn {
+    border: 1px solid var(--line-strong); background: transparent; border-radius: 8px;
+    padding: 5px 11px; font-size: 12.5px; white-space: nowrap;
+  }
+  .btn:hover { background: var(--raised); }
+  .link { border: 0; background: none; color: var(--muted); font-size: 12px; padding: 0 2px; border-radius: 4px; }
+  .link:hover { color: var(--text); text-decoration: underline; }
+
+  .notice { min-height: 18px; margin: 9px 2px 0; font-size: 12.5px; color: var(--muted); }
+  .notice:empty { min-height: 0; margin: 0; }
+  .notice.error { color: var(--bad); }
+  .notice.ok { color: var(--ok); }
+
+  /* Language */
+  .lang { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+  .lang > span { font-weight: 600; }
+  .seg { display: inline-flex; padding: 3px; gap: 3px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 5px 14px; border-radius: 7px; font-size: 13px; }
+  .seg button[lang="ar"] { font-size: 14px; }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-checked="true"] { background: var(--paper); color: var(--ink); font-weight: 600; }
+
+  /* API keys */
+  .keys { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  h2 { font-family: var(--font-display); font-size: 15px; font-weight: 700; font-stretch: 94%; margin: 0; }
+  .keys > .hint { margin: 2px 0 10px; }
+  .need { margin: 0 0 10px; padding: 8px 11px; border-radius: 9px; font-size: 12.5px; color: var(--text); background: rgba(255, 91, 46, 0.12); border: 1px solid rgba(255, 91, 46, 0.45); }
+  .row.key { flex-wrap: wrap; row-gap: 8px; }
+  .state { display: inline-flex; align-items: center; gap: 6px; }
+  .state.set::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
+  .keyform { flex-basis: 100%; display: flex; gap: 6px; align-items: center; }
+  .keyform[hidden], .keyfoot[hidden] { display: none; }
+  .keyform input {
+    flex: 1; min-width: 0; font: 12.5px/1.2 ui-monospace, Consolas, monospace; color: var(--text);
+    background: var(--raised); border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 10px;
+    user-select: text;
+  }
+  .keyform input:focus { border-color: var(--focus); outline: none; }
+  .keyform input:disabled, .btn:disabled { opacity: 0.6; cursor: default; }
+  .keyfoot { flex-basis: 100%; display: flex; align-items: center; gap: 10px; }
+  .keynote { font-size: 12px; color: var(--muted); }
+  .keynote.error { color: var(--bad); }
+  .keynote.ok { color: var(--ok); }
+  .more { margin-top: 8px; display: inline-flex; align-items: center; gap: 8px; }
+  /* A small chevron: points along the reading direction when closed, down when open. */
+  .more::before {
+    content: ""; width: 5px; height: 5px; flex: none;
+    border-inline-end: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg); transition: transform 160ms;
+  }
+  :dir(rtl) .more::before { transform: rotate(45deg); }
+  .more[aria-expanded="true"]::before { transform: rotate(45deg) translate(-1px, -1px); }
+  :dir(rtl) .more[aria-expanded="true"]::before { transform: rotate(-45deg) translate(1px, -1px); }
+  #optional { margin-top: 8px; }
+  #optional[hidden] { display: none; }
+
+  /* On-screen mouse and keyboard, open while a bind is listening: for a touch screen,
+     a touchpad, or anyone without the mouse or keyboard they want to use at hand. */
+  .picker { margin-top: 10px; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 12px; }
+  .picker[hidden] { display: none; }
+  .pick-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .pick-head .name { font-weight: 600; }
+  .pick-mods { color: var(--ember); font-size: 12px; font-weight: 600; }
+  .mouserow { display: flex; align-items: center; gap: 18px; margin-top: 10px; }
+  .mouse {
+    position: relative; flex: none; width: 54px; height: 82px; margin-inline-start: 10px;
+    border: 1.5px solid var(--line-strong); border-radius: 27px 27px 25px 25px; background: var(--raised);
+  }
+  /* The line between the left and right buttons, and under them. */
+  .mouse::before { content: ""; position: absolute; left: 50%; top: 0; height: 34px; border-left: 1.5px solid var(--line-strong); }
+  .mouse::after { content: ""; position: absolute; left: 0; right: 0; top: 34px; border-top: 1.5px solid var(--line-strong); }
+  .part { position: absolute; padding: 0; border: 1.5px solid var(--muted); background: var(--bg); }
+  .part::before { content: ""; position: absolute; inset: -6px; } /* a bigger target than it looks */
+  .part.wheel { left: 50%; top: 9px; width: 10px; height: 19px; margin-left: -5px; border-radius: 5px; z-index: 1; }
+  .part.side { left: -8px; width: 8px; height: 15px; border-right: 0; border-radius: 4px 0 0 4px; }
+  .part.fwd { top: 38px; }
+  .part.back { top: 57px; }
+  .part:hover, .part.lit { background: var(--ember); border-color: var(--ember); }
+  .mouselist { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+  .mouselist .btn.lit { background: var(--raised); border-color: var(--ember); }
+  .mousenote { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; margin: 0; }
+  .kb { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; }
+  .kb-row { display: flex; gap: 4px; }
+  .kb-row.apart { margin-top: 6px; }
+  .key {
+    flex: var(--w, 1) 1 0; min-width: 0; height: 30px; padding: 0 3px;
+    border: 1px solid var(--line-strong); border-radius: 6px; background: var(--raised);
+    font-size: 11.5px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .key:hover { border-color: rgba(255, 255, 255, 0.34); background: #232327; }
+  .key.needs { color: var(--muted); }
+  .key.mod[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: var(--ink); font-weight: 700; }
+  .kb-hint { margin: 9px 2px 0; color: var(--muted); font-size: 12px; }
+
+  footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .check { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; cursor: pointer; }
+  .check input { accent-color: var(--paper); width: 15px; height: 15px; margin: 0; cursor: pointer; flex: none; }
+  .primary { border: 0; border-radius: 9px; padding: 8px 20px; background: var(--paper); color: var(--ink); font-weight: 700; }
+  .primary:hover { background: #fff; }
+  button:active { transform: scale(0.97); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card, .dot { animation: none; }
+    button:active { transform: none; }
+  }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <header>
+    <div class="brand"><img src="assets/logo-mark.svg" alt=""><span class="wordmark" dir="ltr">Kettani Flow</span></div>
+    <button class="close" id="close">×</button>
+  </header>
+  <h1 id="title"></h1>
+
+  <div class="binds">
+    <div class="row" id="row-dictate">
+      <div class="what"><div class="name" id="dictateName"></div><div class="hint" id="dictateHint"></div></div>
+      <div class="bind">
+        <div class="controls">
+          <span class="chip" id="dictateChip" dir="auto"><span class="dot"></span><span class="chip-text"></span></span>
+          <button class="btn" id="dictateChange"></button>
+        </div>
+      </div>
+    </div>
+    <div class="row" id="row-enter">
+      <div class="what"><div class="name" id="enterName"></div><div class="hint" id="enterHint"></div></div>
+      <div class="bind">
+        <div class="controls">
+          <span class="chip" id="enterChip" dir="auto"><span class="dot"></span><span class="chip-text"></span></span>
+          <button class="btn" id="enterChange"></button>
+        </div>
+        <button class="link" id="enterOff"></button>
+      </div>
+    </div>
+  </div>
+  <p class="notice" id="notice" role="status" aria-live="polite"></p>
+
+  <section class="picker" id="picker" hidden aria-labelledby="pickTitle">
+    <div class="pick-head"><span class="name" id="pickTitle"></span><span class="pick-mods" id="pickMods"></span></div>
+    <div class="mouserow">
+      <div class="mouse" dir="ltr" aria-hidden="true">
+        <button class="part wheel" data-button="3" tabindex="-1"></button>
+        <button class="part side fwd" data-button="2" tabindex="-1"></button>
+        <button class="part side back" data-button="1" tabindex="-1"></button>
+      </div>
+      <div class="mouselist" role="group" id="mouseList">
+        <button class="btn" data-button="2"></button>
+        <button class="btn" data-button="1"></button>
+        <button class="btn" data-button="3"></button>
+      </div>
+      <p class="mousenote" id="mouseNote"></p>
+    </div>
+    <div class="kb" id="kb" dir="ltr" role="group"></div>
+    <p class="kb-hint" id="kbHint"></p>
+  </section>
+
+  <div class="lang">
+    <span id="langLabel"></span>
+    <div class="seg" role="radiogroup" id="seg" aria-labelledby="langLabel">
+      <button role="radio" data-lang="en" lang="en">English</button>
+      <button role="radio" data-lang="ar" lang="ar">العربية</button>
+    </div>
+  </div>
+
+  <section class="keys" aria-labelledby="keysTitle">
+    <h2 id="keysTitle"></h2>
+    <p class="hint" id="keysHint"></p>
+    <p class="need" id="need" role="alert" hidden></p>
+    <div class="binds" id="required"></div>
+    <button class="link more" id="more" aria-expanded="false" aria-controls="optional"></button>
+    <div class="binds" id="optional" hidden></div>
+  </section>
+
+  <footer>
+    <label class="check"><input type="checkbox" id="showAtLaunch"><span id="showLabel"></span></label>
+    <button class="primary" id="done"></button>
+  </footer>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+let L = flow.i18n();
+let S = null; // state from the main process
+const tr = (k, v = {}) => (L.strings[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? "");
+
+function applyLanguage() {
+  document.documentElement.lang = L.lang;
+  document.documentElement.dir = L.dir;
+  $("title").textContent = tr("set.title");
+  $("close").setAttribute("aria-label", tr("sum.close"));
+  $("dictateName").textContent = tr("set.dictate");
+  $("enterName").textContent = tr("set.enter");
+  $("langLabel").textContent = tr("set.language");
+  $("showLabel").textContent = tr("set.showAtLaunch");
+  $("done").textContent = tr("set.done");
+  $("enterOff").textContent = tr("set.turnOff");
+  $("keysTitle").textContent = tr("set.keys");
+  $("keysHint").textContent = tr("set.keysHint");
+  $("more").textContent = tr("key.more");
+  $("need").textContent = tr("key.needed");
+}
+
+// ---- API keys. The page never sees a saved key, only where it came from and its last 4 characters.
+const PROVIDERS = [
+  { p: "groq", name: "Groq", required: true, free: true },
+  { p: "anthropic", name: "Anthropic", required: false, free: false },
+  { p: "gemini", name: "Gemini", required: false, free: true },
+];
+let editing = null; // provider whose key is being typed
+let showMore = false;
+let askedForGroq = false;
+
+function keyRow({ p, name, free }) {
+  const row = document.createElement("div");
+  row.className = "row key";
+  row.innerHTML = `
+    <div class="what"><div class="name"></div><div class="hint"><span class="state"></span></div></div>
+    <div class="bind"><div class="controls"><button class="btn act" type="button"></button></div><button class="link rm" type="button"></button></div>
+    <form class="keyform" hidden><input type="password" autocomplete="off" spellcheck="false" dir="ltr"><button class="btn save" type="submit"></button><button class="link cancel" type="button"></button></form>
+    <div class="keyfoot"><button class="link get" type="button"></button><span class="keynote" role="status" aria-live="polite"></span></div>`;
+  row.querySelector(".name").textContent = name;
+  const q = (s) => row.querySelector(s);
+  const input = q("input");
+  const close = () => {
+    editing = null;
+    input.value = "";
+    flow.send("settings:keyEdit");
+    render();
+  };
+  q(".act").onclick = () => {
+    editing = p;
+    flow.send("settings:keyEdit");
+    render();
+    input.focus();
+  };
+  q(".cancel").onclick = close;
+  q(".rm").onclick = () => flow.send("settings:keyRemove", p);
+  q(".get").onclick = () => flow.send("settings:keyPage", p);
+  q("form").onsubmit = (e) => {
+    e.preventDefault();
+    if (input.value.trim()) flow.send("settings:key", { provider: p, key: input.value });
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation(); // closes the key box, not the window
+      close();
+    }
+  });
+  row._render = () => {
+    const k = S.keys[p];
+    const isEdit = editing === p;
+    const busy = S.keyBusy === p;
+    const state = q(".state");
+    state.textContent = k.source ? tr(`key.${k.source}`, { tail: k.tail }) : tr(`key.${p}Hint`);
+    state.classList.toggle("set", !!k.source);
+    const act = q(".act");
+    act.hidden = isEdit;
+    act.textContent = tr(k.source ? "key.replace" : "key.add");
+    act.setAttribute("aria-label", `${act.textContent}: ${name}`);
+    const rm = q(".rm");
+    rm.hidden = isEdit || k.source !== "app";
+    rm.textContent = tr("key.remove");
+    rm.setAttribute("aria-label", `${rm.textContent}: ${name}`);
+    q("form").hidden = !isEdit;
+    input.placeholder = tr("key.placeholder", { name });
+    input.setAttribute("aria-label", input.placeholder);
+    input.disabled = busy;
+    q(".save").textContent = tr(busy ? "key.checking" : "key.save");
+    q(".save").disabled = busy;
+    q(".cancel").textContent = tr("set.cancel");
+    q(".get").textContent = tr(free ? "key.getFree" : "key.get");
+    q(".get").hidden = !isEdit;
+    const n = S.keyNotice && S.keyNotice.provider === p ? S.keyNotice : null;
+    const note = q(".keynote");
+    note.textContent = n ? n.text : "";
+    note.className = "keynote" + (n ? ` ${n.kind}` : "");
+    q(".keyfoot").hidden = !isEdit && !n;
+  };
+  return row;
+}
+
+const keyRows = PROVIDERS.map((d) => {
+  const row = keyRow(d);
+  $(d.required ? "required" : "optional").appendChild(row);
+  return row;
+});
+
+function renderKeys() {
+  $("need").hidden = !S.needKey;
+  for (const row of keyRows) row._render();
+  const optionalInUse = PROVIDERS.some((d) => !d.required && (S.keys[d.p].source || editing === d.p));
+  const open = showMore || optionalInUse;
+  $("optional").hidden = !open;
+  $("more").setAttribute("aria-expanded", String(open));
+}
+$("more").onclick = () => {
+  showMore = $("more").getAttribute("aria-expanded") !== "true";
+  if (!showMore && PROVIDERS.some((d) => !d.required && editing === d.p)) editing = null;
+  render();
+};
+
+// A state update after Save: close the box once the key is in, keep it open on an error.
+function afterKeyUpdate(prev) {
+  if (editing && prev && prev.keyBusy === editing && !S.keyBusy) {
+    const n = S.keyNotice;
+    const input = keyRows[PROVIDERS.findIndex((d) => d.p === editing)].querySelector("input");
+    if (n && n.provider === editing && n.kind !== "error") {
+      input.value = "";
+      editing = null;
+    } else {
+      setTimeout(() => (input.focus(), input.select()));
+    }
+  }
+  // First open without a Groq key: the box for it is already open, ready to paste into.
+  if (S.needKey && !editing && !askedForGroq) {
+    askedForGroq = true;
+    editing = "groq";
+    setTimeout(() => keyRows[0].querySelector("input").focus());
+  }
+}
+
+function renderRow(which) {
+  const b = S[which];
+  const listening = S.capturing === which;
+  $(`row-${which}`).classList.toggle("listening", listening);
+  const chip = $(`${which}Chip`);
+  chip.classList.toggle("off", b.off && !listening);
+  chip.querySelector(".chip-text").textContent = listening ? tr("set.listening") : b.label;
+  $(`${which}Hint`).textContent = listening ? tr("set.escHint") : tr(`set.${which}Hint`);
+  const change = $(`${which}Change`);
+  change.textContent = listening ? tr("set.cancel") : tr("set.change");
+  change.setAttribute("aria-label", `${listening ? tr("set.cancel") : tr("set.change")}: ${tr(`set.${which}`)}`);
+}
+
+// ---- On-screen mouse and keyboard. A pick goes to the main process, which checks it like a real press.
+const CTRL = 1, ALT = 2, SHIFT = 4, WIN = 8;
+const MOD_LABELS = [["Ctrl", CTRL], ["Alt", ALT], ["Shift", SHIFT], ["Win", WIN]];
+let mods = 0; // modifiers tapped on screen, waiting for a key
+const K = (label, vk, w = 1, name) => ({ label, vk, w, name });
+const M = (label, mod, w) => ({ label, mod, w });
+const letters = (s) => [...s].map((c) => K(c, c.charCodeAt(0)));
+const F = Array.from({ length: 12 }, (_, i) => K(`F${i + 1}`, 0x70 + i));
+// Every row is 15 units wide.
+const KB = [
+  [K("Esc", 0x1b, 1.5, "Escape"), ...F, K("PrtSc", 0x2c, 1.5, "Print Screen")],
+  [K("`", 0xc0), ...letters("1234567890"), K("-", 0xbd), K("=", 0xbb), K("⌫", 0x08, 2, "Backspace")],
+  [K("Tab", 0x09, 1.5), ...letters("QWERTYUIOP"), K("[", 0xdb), K("]", 0xdd), K("\\", 0xdc, 1.5)],
+  [K("Caps", 0x14, 1.75, "Caps Lock"), ...letters("ASDFGHJKL"), K(";", 0xba), K("'", 0xde), K("Enter", 0x0d, 2.25)],
+  [M("Shift", SHIFT, 2.25), ...letters("ZXCVBNM"), K(",", 0xbc), K(".", 0xbe), K("/", 0xbf), M("Shift", SHIFT, 2.75)],
+  [M("Ctrl", CTRL, 1.5), M("Win", WIN, 1.5), M("Alt", ALT, 1.5), K("Space", 0x20, 6), M("Alt", ALT, 1.5), K("Menu", 0x5d, 1.5), M("Ctrl", CTRL, 1.5)],
+  ["apart", K("Ins", 0x2d, 1.5, "Insert"), K("Del", 0x2e, 1.5, "Delete"), K("Home", 0x24, 1.5), K("End", 0x23, 1.5), K("PgUp", 0x21, 1.5, "Page Up"), K("PgDn", 0x22, 1.5, "Page Down"),
+    K("←", 0x25, 1.5, "Left"), K("↑", 0x26, 1.5, "Up"), K("↓", 0x28, 1.5, "Down"), K("→", 0x27, 1.5, "Right")],
+  [K("Play/Pause", 0xb3, 2.5), K("Previous", 0xb1, 2.5), K("Next", 0xb0, 2.5), K("Mute", 0xad, 2.5), K("Vol −", 0xae, 2.5, "Volume down"), K("Vol +", 0xaf, 2.5, "Volume up")],
+];
+const keyEls = [];
+for (const row of KB) {
+  const el = document.createElement("div");
+  el.className = "kb-row";
+  for (const k of row) {
+    if (k === "apart") { el.classList.add("apart"); continue; }
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "key" + (k.mod ? " mod" : "");
+    b.textContent = k.label;
+    b.style.setProperty("--w", k.w);
+    if (k.name) b.setAttribute("aria-label", k.name);
+    b.onclick = (e) => {
+      if (k.mod) { mods ^= k.mod; return renderPicker(); }
+      // A modifier held on a real keyboard counts too.
+      const held = (e.ctrlKey ? CTRL : 0) | (e.altKey ? ALT : 0) | (e.shiftKey ? SHIFT : 0) | (e.metaKey ? WIN : 0);
+      flow.send("settings:pick", { kind: "key", vk: k.vk, mods: mods | held });
+    };
+    b._k = k;
+    keyEls.push(b);
+    el.appendChild(b);
+  }
+  $("kb").appendChild(el);
+}
+// The drawn mouse and the list beside it light up together.
+const mouseEls = [...document.querySelectorAll("#picker [data-button]")];
+for (const b of mouseEls) {
+  b.onclick = () => flow.send("settings:pick", { kind: "mouse", button: Number(b.dataset.button) });
+  const lit = (on) => mouseEls.filter((x) => x.dataset.button === b.dataset.button).forEach((x) => x.classList.toggle("lit", on));
+  b.onmouseenter = b.onfocus = () => lit(true);
+  b.onmouseleave = b.onblur = () => lit(false);
+}
+
+function renderPicker() {
+  const open = !!S.capturing;
+  const picker = $("picker");
+  if (!open) mods = 0;
+  picker.hidden = !open;
+  if (!open) return;
+  $("pickTitle").textContent = tr("pick.title");
+  $("kb").setAttribute("aria-label", tr("pick.keyboard"));
+  $("mouseList").setAttribute("aria-label", tr("pick.mouse"));
+  for (const b of $("mouseList").children) b.textContent = tr(`bind.mouse${b.dataset.button}`);
+  $("mouseNote").textContent = tr("pick.noLeftRight");
+  const names = MOD_LABELS.filter(([, bit]) => mods & bit).map(([n]) => n);
+  $("pickMods").textContent = names.length ? tr("pick.holding", { mods: names.join(" + ") }) : "";
+  $("kbHint").textContent = tr("pick.modsHint");
+  const typing = new Set(S.typingKeys || []);
+  const free = mods & (CTRL | ALT | WIN);
+  for (const b of keyEls) {
+    if (b._k.mod) b.setAttribute("aria-pressed", String(!!(mods & b._k.mod)));
+    else b.classList.toggle("needs", !free && typing.has(b._k.vk));
+  }
+}
+
+function render() {
+  if (!S) return;
+  renderRow("dictate");
+  renderRow("enter");
+  renderPicker();
+  $("enterOff").hidden = S.enter.off || S.capturing === "enter";
+  const n = $("notice");
+  n.textContent = S.notice ? S.notice.text : "";
+  n.className = "notice" + (S.notice ? ` ${S.notice.kind}` : "");
+  for (const b of $("seg").children) b.setAttribute("aria-checked", String(b.dataset.lang === S.lang));
+  $("showAtLaunch").checked = S.showAtLaunch;
+  renderKeys();
+}
+
+for (const which of ["dictate", "enter"]) {
+  $(`${which}Change`).onclick = () => flow.send(S && S.capturing === which ? "settings:cancel" : "settings:capture", which);
+}
+$("enterOff").onclick = () => flow.send("settings:off", "enter");
+for (const b of $("seg").children) b.onclick = () => flow.send("settings:lang", b.dataset.lang);
+$("showAtLaunch").onchange = (e) => flow.send("settings:showAtLaunch", e.target.checked);
+$("done").onclick = $("close").onclick = () => flow.send("settings:close");
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !(S && S.capturing)) flow.send("settings:close");
+});
+
+// The window is as tall as the card.
+// Wider while the on-screen keyboard is open.
+new ResizeObserver(() => flow.send("settings:size", { height: Math.ceil($("card").getBoundingClientRect().height + 24), wide: !$("picker").hidden })).observe($("card"));
+
+flow.on("settings:state", (s) => {
+  const prev = S;
+  S = s;
+  afterKeyUpdate(prev);
+  render();
+});
+flow.on("i18n:changed", (p) => { L = p; applyLanguage(); render(); });
+applyLanguage();
+flow.send("settings:ready");
+$("done").focus();
+</script>
+</body>
+</html>

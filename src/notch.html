@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self' blob:">
+<title>Kettani Flow</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root {
+    --ease: cubic-bezier(.2, .8, .2, 1);
+    --ink: #f4f4f5;
+  }
+  html, body {
+    margin: 0; height: 100%;
+    background: transparent;
+    overflow: hidden;
+    font: 500 11px/1 var(--font-ui);
+    color: var(--ink);
+    user-select: none;
+  }
+  .stage {
+    position: absolute; inset: 0;
+    display: flex; align-items: flex-end; justify-content: center;
+    padding-bottom: 10px;
+  }
+
+  /* The pill. Idle it is a small, quiet capsule; it grows while you talk. */
+  .pill {
+    position: relative;
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    width: 40px; height: 8px;
+    border-radius: 999px;
+    background: rgba(18, 18, 20, .58);
+    border: 1px solid rgba(255, 255, 255, .16);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .18);
+    transition: width .26s var(--ease), height .26s var(--ease), background .2s, border-color .2s, box-shadow .2s, opacity .2s;
+    overflow: hidden;
+  }
+  .pill.live {
+    width: 104px; height: 30px;
+    background: #0c0c0e;
+    border-color: rgba(255, 255, 255, .12);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
+  }
+  .pill.meeting { width: auto; height: 30px; padding: 0 12px; background: #0c0c0e; border-color: rgba(255, 255, 255, .12); }
+  /* Microphone is opening: the bars stay dim until it really records. */
+  .pill.starting .bars { opacity: .3; }
+  /* Pressed while still working on the last one */
+  .pill.busy { animation: nudge .3s ease-in-out; }
+  @keyframes nudge { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  /* A short reason whenever a dictation ends without text */
+  .pill.message { width: auto; height: 30px; padding: 0 14px; background: #0c0c0e; border-color: rgba(255, 255, 255, .12); box-shadow: 0 8px 28px rgba(0, 0, 0, .38); }
+  .pill.message.error { background: #3d0d10; border-color: rgba(255, 110, 110, .55); }
+  .message-text { display: none; white-space: nowrap; font-size: 12px; }
+  .pill.message .message-text { display: block; }
+  .pill.message .badge { display: none; }
+
+  /* Waveform bars */
+  .bars { display: none; align-items: center; gap: 3px; height: 16px; }
+  .pill.listening .bars, .pill.processing .bars { display: flex; }
+  .bar {
+    width: 3px; height: 3px; border-radius: 3px;
+    background: var(--ink);
+    transition: height .07s linear;
+  }
+  /* Processing: bars settle into a travelling shimmer */
+  .pill.processing .bar { height: 4px !important; opacity: .35; animation: shimmer 1s ease-in-out infinite; }
+  @keyframes shimmer { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+
+  /* Meeting badge */
+  .badge { display: none; align-items: center; gap: 7px; white-space: nowrap; letter-spacing: .01em; }
+  .pill.meeting .badge { display: flex; }
+  .pill.live .badge { display: none; }
+  .rec { width: 7px; height: 7px; border-radius: 50%; background: #ff4d4f; animation: pulse 1.6s ease-in-out infinite; }
+  .pill.writing .rec { background: #a1a1aa; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .time { font-variant-numeric: tabular-nums; color: #b4b4b8; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="pill" id="pill">
+    <div class="bars" id="bars"></div>
+    <div class="message-text" id="messageText" role="status" dir="auto"></div>
+    <div class="badge"><span class="rec"></span><span id="badgeText">Notes</span><span class="time" id="time"></span></div>
+  </div>
+</div>
+
+<script>
+const pill = document.getElementById("pill");
+const barsEl = document.getElementById("bars");
+const BAR_COUNT = 11;
+const bars = [];
+// Middle bars respond more than the edges, which reads as a voice shape.
+const weights = Array.from({ length: BAR_COUNT }, (_, i) => 0.45 + 0.55 * Math.sin(Math.PI * (i + 0.5) / BAR_COUNT));
+for (let i = 0; i < BAR_COUNT; i++) {
+  const b = document.createElement("div");
+  b.className = "bar";
+  b.style.animationDelay = `${i * 70}ms`;
+  barsEl.appendChild(b);
+  bars.push(b);
+}
+
+let L = flow.i18n();
+const tr = (k) => L.strings[k] ?? k;
+document.documentElement.lang = L.lang;
+flow.on("i18n:changed", (p) => { L = p; document.documentElement.lang = L.lang; render(); });
+
+let uiState = "idle";
+let message = null; // { text, kind }
+let messageTimer = 0;
+let meeting = { active: false, writing: false, startedAt: 0 };
+
+function render() {
+  pill.className = "pill";
+  if (uiState === "starting") pill.classList.add("live", "listening", "starting");
+  else if (uiState === "listening") pill.classList.add("live", "listening");
+  else if (uiState === "processing") pill.classList.add("live", "processing");
+  else if (message) pill.classList.add("message", message.kind);
+  document.getElementById("messageText").textContent = message ? message.text : "";
+  if (meeting.active || meeting.writing) pill.classList.add("meeting");
+  if (meeting.writing) pill.classList.add("writing");
+  document.getElementById("badgeText").textContent = meeting.writing ? tr("pill.writing") : tr("pill.notes");
+  if (uiState !== "listening") bars.forEach((b) => (b.style.height = "3px"));
+  updateTime();
+}
+
+function updateTime() {
+  const el = document.getElementById("time");
+  if (!meeting.active) return (el.textContent = "");
+  const s = Math.floor((Date.now() - meeting.startedAt) / 1000);
+  el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+setInterval(updateTime, 500);
+
+flow.on("ui:state", (s) => {
+  uiState = s;
+  if (s !== "idle") message = null;
+  render();
+});
+flow.on("ui:message", (m) => {
+  message = m;
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => { message = null; render(); }, m.kind === "error" ? 6000 : 2800);
+  render();
+});
+flow.on("ui:busy", () => {
+  pill.classList.remove("busy");
+  void pill.offsetWidth; // restart the animation
+  pill.classList.add("busy");
+});
+flow.on("ui:meeting", (m) => { meeting = { ...meeting, ...m }; render(); });
+
+// ------------------------------------------------------------ sounds (synthesized)
+
+let actx;
+function tone(freqs, { dur = 0.07, gap = 0.055, vol = 0.05 } = {}) {
+  actx = actx || new AudioContext();
+  const t0 = actx.currentTime + 0.01;
+  freqs.forEach((f, i) => {
+    const o = actx.createOscillator();
+    const g = actx.createGain();
+    o.type = "sine";
+    o.frequency.value = f;
+    const t = t0 + i * gap;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  });
+}
+const sounds = {
+  start: () => tone([660, 990]),
+  stop: () => tone([880, 587]),
+};
+
+// ------------------------------------------------------------ recording
+
+// One object per dictation, so a slow or broken one can never mix with the next.
+let cur = null; // { id, stream, rec, chunks, startedAt, peak, stopRequested, cancelled, ... }
+
+async function startRecording({ id, sounds: withSound }) {
+  if (cur) cancelRecording();
+  const r = (cur = { id, chunks: [], peak: 0, withSound });
+  try {
+    r.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    if (r.cancelled) return release(r);
+    r.rec = new MediaRecorder(r.stream, { mimeType: "audio/webm;codecs=opus", audioBitsPerSecond: 48000 });
+    r.rec.ondataavailable = (e) => e.data.size && r.chunks.push(e.data);
+    // Also fires when the microphone disappears mid-sentence: what was said so far is used.
+    r.rec.onstop = () => finish(r);
+    r.rec.start(250);
+    r.startedAt = performance.now();
+  } catch (e) {
+    release(r);
+    if (cur === r) cur = null;
+    if (!r.cancelled) flow.send("dictation:failed", { id, message: `${e.name}: ${e.message}` });
+    return;
+  }
+  flow.send("dictation:started", { id });
+  // Sounds and the level meter are extras: if they fail, the recording still goes on.
+  try {
+    if (withSound) sounds.start();
+    meter(r);
+  } catch (e) {
+    console.error("meter", e);
+  }
+  if (r.stopRequested) stopRecording({ id });
+}
+
+// Drives the bars from the live microphone level and tracks the loudest moment.
+function meter(r) {
+  r.audioCtx = new AudioContext();
+  const analyser = r.audioCtx.createAnalyser();
+  analyser.fftSize = 2048;
+  r.audioCtx.createMediaStreamSource(r.stream).connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  let smooth = 0;
+  // A timer, not requestAnimationFrame: Windows can pause drawing, and the level must still be measured.
+  r.meter = setInterval(() => {
+    analyser.getFloatTimeDomainData(buf);
+    const level = rms(buf, 0, buf.length);
+    r.peak = Math.max(r.peak, level);
+    smooth = smooth * 0.55 + Math.min(1, level * 9) * 0.45;
+    const now = performance.now() / 1000;
+    bars.forEach((b, i) => {
+      const wobble = 0.65 + 0.35 * Math.sin(now * 9 + i * 1.7);
+      b.style.height = `${3 + Math.round(13 * smooth * weights[i] * wobble)}px`;
+    });
+  }, 33);
+}
+
+function rms(buf, from, to) {
+  let sum = 0;
+  for (let i = from; i < to; i++) sum += buf[i] * buf[i];
+  return Math.sqrt(sum / (to - from));
+}
+
+function stopRecording({ id }) {
+  const r = cur;
+  if (!r || r.id !== id) return;
+  if (!r.rec) return (r.stopRequested = true); // the microphone is still opening
+  if (r.rec.state === "inactive") return;
+  try {
+    if (r.withSound) sounds.stop();
+  } catch {}
+  r.rec.stop();
+}
+
+function cancelRecording() {
+  const r = cur;
+  if (!r) return;
+  cur = null;
+  r.cancelled = true;
+  if (r.rec && r.rec.state !== "inactive") r.rec.stop();
+  release(r);
+}
+
+function release(r) {
+  clearInterval(r.meter);
+  r.stream?.getTracks().forEach((t) => t.stop());
+  if (r.audioCtx && r.audioCtx.state !== "closed") r.audioCtx.close().catch(() => {});
+}
+
+async function finish(r) {
+  const durationMs = Math.round(performance.now() - r.startedAt);
+  release(r);
+  if (cur === r) cur = null;
+  if (r.cancelled) return;
+  const blob = new Blob(r.chunks, { type: "audio/webm" });
+  // The live meter said "silence": check the recording itself before believing it.
+  if (r.peak < 0.004) r.peak = Math.max(r.peak, await loudest(blob).catch(() => 1));
+  const data = new Uint8Array(await blob.arrayBuffer());
+  flow.send("dictation:audio", { id: r.id, data, peak: r.peak, durationMs });
+}
+
+async function loudest(blob) {
+  const audio = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer());
+  const pcm = audio.getChannelData(0);
+  let max = 0;
+  for (let i = 0; i + 640 <= pcm.length; i += 640) max = Math.max(max, rms(pcm, i, i + 640));
+  return max;
+}
+
+flow.on("dictation:start", startRecording);
+flow.on("dictation:stop", stopRecording);
+flow.on("dictation:cancel", cancelRecording);
+
+render();
+</script>
+</body>
+</html>

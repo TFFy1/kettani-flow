@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
+<title>Kettani Flow</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  /* Launch animation, about 2.5 s: the tile lands, the K draws itself, sound rings leave
+     its arms, the name rises in, then everything settles away. */
+  :root {
+    --ink: #141416;
+    --ember: #ff5b2e;
+    --paper: #f3efe6;
+    --card: #131315;
+    --muted: #8d8d96;
+    --out: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body { display: grid; place-items: center; font-family: var(--font-display); color: #ececef; }
+
+  .card {
+    width: 380px; padding: 34px 0 30px;
+    display: flex; flex-direction: column; align-items: center;
+    background: var(--card); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 26px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    animation: card-in 520ms var(--out) both, card-out 420ms cubic-bezier(0.7, 0, 0.84, 0) 2150ms forwards;
+  }
+  @keyframes card-in { from { opacity: 0; transform: translateY(14px) scale(0.96); } }
+  @keyframes card-out { to { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+
+  .stage { position: relative; width: 96px; height: 96px; }
+  .mark { position: relative; width: 96px; height: 96px; z-index: 1; animation: tile 640ms var(--out) 80ms both; }
+  @keyframes tile { from { transform: scale(0.55) rotate(-8deg); opacity: 0; } 60% { opacity: 1; } }
+
+  /* Strokes draw on. pathLength=1 lets every stroke use the same dash numbers. */
+  .stroke { fill: none; stroke-width: 7.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .stem { stroke: var(--ink); animation: draw 360ms var(--out) 330ms forwards; }
+  .arm { stroke: var(--ember); animation: draw 380ms var(--out) 600ms forwards; }
+  .arm.low { animation-delay: 660ms; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  /* Sound rings leave from where the arms meet and spread past the tile. */
+  .ring {
+    position: absolute; left: 41px; top: 48px; width: 6px; height: 6px; border-radius: 50%;
+    transform: translate(-50%, -50%);
+    border: 2px solid var(--ember); opacity: 0; z-index: 0;
+    animation: ring 1100ms var(--out) 860ms forwards;
+  }
+  .ring.two { animation-delay: 1040ms; border-color: rgba(255, 91, 46, 0.6); }
+  @keyframes ring {
+    0% { opacity: 0.9; width: 6px; height: 6px; }
+    100% { opacity: 0; width: 230px; height: 230px; }
+  }
+
+  .name {
+    margin-top: 22px; font-weight: 800; font-stretch: 88%; font-size: 34px; letter-spacing: -0.025em;
+    line-height: 1; display: flex; white-space: pre;
+  }
+  .name span { display: inline-block; opacity: 0; transform: translateY(0.45em); animation: rise 520ms var(--out) forwards; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+
+  .caption {
+    margin-top: 12px; font-family: var(--font-ui); font-size: 13px; color: var(--muted);
+    opacity: 0; animation: fade 420ms ease 1350ms forwards;
+  }
+  .caption b { color: #d9d9de; font-weight: 600; }
+  @keyframes fade { to { opacity: 1; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card { animation: fade 200ms ease both, card-out 300ms ease 2000ms forwards; }
+    .mark, .name span, .caption { animation: fade 200ms ease both; transform: none; }
+    .stroke { stroke-dashoffset: 0; animation: none; }
+    .ring { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="card" role="status">
+  <div class="stage" aria-hidden="true">
+    <span class="ring"></span><span class="ring two"></span>
+    <svg class="mark" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="16" fill="#f3efe6"/>
+      <line class="stroke stem" pathLength="1" x1="19" y1="47.5" x2="19" y2="16.5"/>
+      <line class="stroke arm" pathLength="1" x1="27.5" y1="32" x2="45" y2="16.5"/>
+      <line class="stroke arm low" pathLength="1" x1="27.5" y1="32" x2="45" y2="47.5"/>
+    </svg>
+  </div>
+  <div class="name" id="name" aria-label="Kettani Flow"></div>
+  <div class="caption" id="caption"></div>
+</div>
+<script>
+const q = new URLSearchParams(location.search);
+
+// The name rises in one letter at a time.
+const name = document.getElementById("name");
+[..."Kettani Flow"].forEach((ch, i) => {
+  const s = document.createElement("span");
+  s.textContent = ch;
+  s.setAttribute("aria-hidden", "true");
+  s.style.animationDelay = `${820 + i * 34}ms`;
+  name.appendChild(s);
+});
+
+// Caption in the app's language, with the dictation button in bold (built as nodes, never HTML).
+const L = flow.i18n();
+document.documentElement.lang = L.lang;
+const caption = document.getElementById("caption");
+caption.dir = L.dir;
+if (q.get("again")) caption.textContent = L.strings["splash.again"];
+else {
+  const [before, after = ""] = L.strings["splash.ready"].split("{button}");
+  const b = document.createElement("b");
+  b.textContent = q.get("button") || "";
+  b.dir = "auto";
+  caption.append(before, b, after);
+}
+
+// A soft two-note chime as the name lands (only when sounds are on in settings).
+if (q.get("sound") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  setTimeout(() => {
+    try {
+      const ctx = new AudioContext();
+      [[523.25, 0], [783.99, 0.11]].forEach(([f, at]) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = "sine";
+        o.frequency.value = f;
+        const t = ctx.currentTime + at;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.07, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+        o.connect(g).connect(ctx.destination);
+        o.start(t);
+        o.stop(t + 0.6);
+      });
+    } catch {}
+  }, 880);
+}
+
+setTimeout(() => flow.send("splash:done"), 2650);
+</script>
+</body>
+</html>

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; media-src 'self' blob:">
+<title>Kettani Flow meeting recorder</title>
+</head>
+<body>
+<script>
+// Hidden recorder for meeting notes. Two tracks are kept apart so the notes can
+// tell who spoke: "me" = microphone, "others" = everything the computer plays.
+// Audio is cut into chunks; each chunk is a complete file sent to the main process.
+
+const tracks = {}; // source -> { stream, analyser, buf, rec, chunkStart, sumSq, n }
+let meetingId = null, t0 = 0, rotateTimer = null;
+
+async function getSystemAudio() {
+  try {
+    const d = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    d.getVideoTracks().forEach((t) => t.stop());
+    if (d.getAudioTracks().length) return new MediaStream(d.getAudioTracks());
+  } catch (e) {
+    console.warn("getDisplayMedia failed, trying desktop capture constraints", e);
+  }
+  // Older Electron path: desktop capture with loopback audio.
+  const d = await navigator.mediaDevices.getUserMedia({
+    audio: { mandatory: { chromeMediaSource: "desktop" } },
+    video: { mandatory: { chromeMediaSource: "desktop" } },
+  });
+  d.getVideoTracks().forEach((t) => t.stop());
+  return new MediaStream(d.getAudioTracks());
+}
+
+function addTrack(source, stream) {
+  const ctx = new AudioContext();
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  const tr = { source, stream, ctx, analyser, buf: new Float32Array(2048), rec: null, chunkStart: 0, sumSq: 0, n: 0 };
+  tr.meter = setInterval(() => {
+    analyser.getFloatTimeDomainData(tr.buf);
+    let s = 0;
+    for (let i = 0; i < tr.buf.length; i++) s += tr.buf[i] * tr.buf[i];
+    tr.sumSq += s / tr.buf.length;
+    tr.n++;
+  }, 200);
+  tracks[source] = tr;
+  beginChunk(tr);
+}
+
+function beginChunk(tr) {
+  const rec = new MediaRecorder(tr.stream, { mimeType: "audio/webm;codecs=opus", audioBitsPerSecond: 32000 });
+  const parts = [];
+  const startMs = Math.round(performance.now() - t0);
+  const id = meetingId;
+  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  rec.start(1000);
+  tr.rec = { rec, parts, startMs, id };
+  tr.sumSq = 0;
+  tr.n = 0;
+}
+
+// Close the current chunk of one track, send it, and (unless stopping) start the next.
+function endChunk(tr, next) {
+  const cur = tr.rec;
+  const rms = tr.n ? Math.sqrt(tr.sumSq / tr.n) : 0;
+  if (next) beginChunk(tr); // start the next one first so no audio falls in a gap
+  return new Promise((resolve) => {
+    cur.rec.onstop = async () => {
+      const blob = new Blob(cur.parts, { type: "audio/webm" });
+      const data = new Uint8Array(await blob.arrayBuffer());
+      // Sent on as 16 kHz samples: the main process cuts out the silence and tells the
+      // speakers apart, and both need raw audio. The Opus file is the fallback.
+      const pcm = rms >= 0.002 ? await toPcm16k(blob).catch(() => null) : null;
+      flow.send("meeting:chunk", { meetingId: cur.id, source: tr.source, startMs: cur.startMs, rms, data: pcm ? null : data, pcm });
+      resolve();
+    };
+    cur.rec.stop();
+  });
+}
+
+// Decode a finished chunk and resample it to 16 kHz mono.
+async function toPcm16k(blob) {
+  const ctx = new OfflineAudioContext(1, 1, 16000); // decoding resamples to the context's rate
+  const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+  if (buf.numberOfChannels === 1) return buf.getChannelData(0);
+  const out = new Float32Array(buf.length);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const ch = buf.getChannelData(c);
+    for (let i = 0; i < out.length; i++) out[i] += ch[i] / buf.numberOfChannels;
+  }
+  return out;
+}
+
+window.startMeeting = async (id, rotateSeconds) => {
+  meetingId = id;
+  t0 = performance.now();
+  let warning = null;
+  const mic = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  addTrack("me", mic);
+  try {
+    const sys = await getSystemAudio();
+    if (sys.getAudioTracks().length) addTrack("others", sys);
+    else warning = "noSystemAudio";
+  } catch (e) {
+    console.warn("system audio", e);
+    warning = "noSystemAudio"; // the main process shows it in the user's language
+  }
+  rotateTimer = setInterval(() => Object.values(tracks).forEach((tr) => endChunk(tr, true)), rotateSeconds * 1000);
+  return { ok: true, warning };
+};
+
+window.stopMeeting = async () => {
+  clearInterval(rotateTimer);
+  await Promise.all(Object.values(tracks).map((tr) => endChunk(tr, false)));
+  for (const [k, tr] of Object.entries(tracks)) {
+    clearInterval(tr.meter);
+    tr.stream.getTracks().forEach((t) => t.stop());
+    tr.ctx.close();
+    delete tracks[k];
+  }
+  meetingId = null;
+  return true;
+};
+</script>
+</body>
+</html>

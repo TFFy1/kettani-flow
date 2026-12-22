@@ -1,0 +1,82 @@
+{
+  "name": "kettani-flow",
+  "productName": "Kettani Flow",
+  "version": "0.4.0",
+  "description": "Compact personal voice dictation with a bottom-center notch and meeting notes on request.",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "build:helper": "dotnet publish helper/FlowHelper.csproj -c Release -r win-x64 --self-contained true -o helper/out --nologo",
+    "start": "electron .",
+    "check": "node scripts/check.js",
+    "dist": "npm run build:helper && electron-builder --win nsis --x64 --publish never",
+    "release": "npm run build:helper && electron-builder --win nsis --x64 --publish always"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "electron-updater": "^6.8.11",
+    "onnxruntime-node": "^1.31.1"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.kettani.flow",
+    "productName": "Kettani Flow",
+    "copyright": "Kettani Flow",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!node_modules/onnxruntime-node/bin/napi-v*/linux/**",
+      "!node_modules/onnxruntime-node/bin/napi-v*/darwin/**",
+      "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**"
+    ],
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/**"
+    ],
+    "extraResources": [
+      {
+        "from": "helper/out",
+        "to": "helper"
+      }
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "src/assets/icon-256.png",
+      "executableName": "Kettani Flow"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Kettani Flow",
+      "artifactName": "Kettani-Flow-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "TFFy1",
+        "repo": "kettani-flow",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TFFy1/kettani-flow.git"
+  }
+}

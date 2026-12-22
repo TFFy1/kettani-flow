@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Kettani Flow</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  html, body {
+    margin: 0; height: 100%;
+    background: transparent; overflow: hidden;
+    font: 500 13px/1.3 var(--font-ui);
+    color: #f4f4f5; user-select: none;
+  }
+  body { display: flex; align-items: flex-end; justify-content: center; }
+  .card {
+    display: flex; align-items: center; gap: 14px;
+    margin-bottom: 14px; padding: 9px 9px 9px 18px;
+    background: #0c0c0e;
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 999px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .38);
+    white-space: nowrap;
+    animation: rise .28s cubic-bezier(.2, .8, .2, 1);
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+  @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+  .buttons { display: flex; gap: 4px; }
+  button {
+    font: 600 13px/1 var(--font-ui);
+    border: 0; border-radius: 999px; padding: 10px 15px;
+    color: #c9c9ce; background: transparent; cursor: pointer;
+  }
+  button:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+  button.yes { background: #f4f4f5; color: #0c0c0e; }
+  button.yes:hover { background: #fff; color: #000; }
+  button:active { transform: scale(.97); }
+</style>
+</head>
+<body>
+<div class="card" role="dialog" aria-labelledby="q">
+  <span id="q"></span>
+  <div class="buttons">
+    <button id="no">Not now</button>
+    <button id="yes" class="yes">Take notes</button>
+  </div>
+</div>
+<script>
+const params = new URLSearchParams(location.search);
+const L = flow.i18n();
+const tr = (k, v = {}) => (L.strings[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? "");
+document.documentElement.lang = L.lang;
+document.documentElement.dir = L.dir;
+document.getElementById("q").textContent = tr("prompt.question", { app: params.get("app") || "" });
+document.getElementById("no").textContent = tr("prompt.no");
+document.getElementById("yes").textContent = tr("prompt.yes");
+document.getElementById("yes").onclick = () => flow.send("prompt:answer", true);
+document.getElementById("no").onclick = () => flow.send("prompt:answer", false);
+</script>
+</body>
+</html>
