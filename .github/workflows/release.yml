@@ -54,15 +54,21 @@ jobs:
             echo "Releasing v$v"
           fi
 
-      # GitHub only publishes a release whose tag exists.
-      - name: Tag the version
+      # GitHub only publishes a release whose tag exists. The draft is opened here, once:
+      # electron-builder uploads its files in parallel and would otherwise open two drafts.
+      - name: Tag the version and open a draft release
         if: steps.version.outputs.release == 'true'
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v=${{ steps.version.outputs.version }}
           if ! git ls-remote --exit-code --tags origin "refs/tags/v$v" > /dev/null; then
             git tag "v$v"
             git push origin "v$v"
+          fi
+          if ! gh release view "v$v" > /dev/null 2>&1; then
+            gh release create "v$v" --draft --verify-tag --title "$v" --generate-notes
           fi
 
       # Uploads into a draft, so installed copies never see a release with files missing.
