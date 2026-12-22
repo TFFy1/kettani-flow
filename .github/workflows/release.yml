@@ -45,7 +45,8 @@ jobs:
         run: |
           v=$(node -p "require('./package.json').version")
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          if gh release view "v$v" > /dev/null 2>&1; then
+          # Released means a published (not draft) release exists for the tag.
+          if [ "$(gh release view "v$v" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
             echo "release=false" >> "$GITHUB_OUTPUT"
             echo "v$v is already released: building only. Bump the version in package.json to release."
           else
@@ -53,11 +54,30 @@ jobs:
             echo "Releasing v$v"
           fi
 
-      - name: Build and publish the release
+      # GitHub only publishes a release whose tag exists.
+      - name: Tag the version
+        if: steps.version.outputs.release == 'true'
+        shell: bash
+        run: |
+          v=${{ steps.version.outputs.version }}
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v$v" > /dev/null; then
+            git tag "v$v"
+            git push origin "v$v"
+          fi
+
+      # Uploads into a draft, so installed copies never see a release with files missing.
+      - name: Build and upload the release
         if: steps.version.outputs.release == 'true'
         run: npm run release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the release
+        if: steps.version.outputs.release == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "v${{ steps.version.outputs.version }}" --draft=false --latest
 
       - name: Build only
         if: steps.version.outputs.release != 'true'

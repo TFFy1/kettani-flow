@@ -71,7 +71,7 @@
         "provider": "github",
         "owner": "TFFy1",
         "repo": "kettani-flow",
-        "releaseType": "release"
+        "releaseType": "draft"
       }
     ]
   },
