@@ -1,7 +1,7 @@
 {
   "name": "kettani-flow",
   "productName": "Kettani Flow",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Compact personal voice dictation with a bottom-center notch and meeting notes on request.",
   "main": "src/main.js",
   "private": true,
